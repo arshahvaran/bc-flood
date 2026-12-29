@@ -82,7 +82,7 @@ var CONFIG = {
   transect: {maxPoints: 400, minSpacingM: 100, maxErrorM: 10},
   polygon: {largeAreaKm2: 200000, smallScaleM: 100, largeScaleM: 300,
             maxPixels: 1e9, areaMaxErrorM: 100},
-  defaultOpacity: 0.9,
+  defaultOpacity: 0.8,
   panelWidth: '400px'
 };
 
@@ -605,7 +605,7 @@ function classShares(hist) {
 function renderPolygonStats(result, areaKm2, scale) {
   function num(v) { return finiteOrNull(v) === null ? EM_DASH : v.toFixed(2); }
   function pct(v) { return finiteOrNull(v) === null ? EM_DASH : (100 * v).toFixed(1) + '%'; }
-  var card = [ui.Label('Polygon of ' + areaKm2.toFixed(1) + ' km²', STYLES.subhead)];
+  var card = [ui.Label('Polygon of ' + (areaKm2 < 10 ? areaKm2.toFixed(1) : Math.round(areaKm2)) + ' km²', STYLES.subhead)];
   if (finiteOrNull(result.susceptibility_mean) === null) {
     card.push(ui.Label('The polygon contains no data ' + EM_DASH + ' draw on land inside British Columbia.', STYLES.hint));
     setResults(card);
@@ -911,8 +911,8 @@ var aboutBox = ui.Panel({
 var contentPanel = ui.Panel({
   widgets: [
     /* The page header of the published app shows the logo and the name. */
-    ui.Label('Two maps of recorded floods in British Columbia, compared cell by cell, ' +
-             'with their uncertainty.', STYLES.caption),
+    ui.Label('Two maps of susceptibility to recorded floods in British Columbia, with their ' +
+             'uncertainty.', STYLES.caption),
     ui.Label('Map', STYLES.section),
     mapRadio.panel,
     mapNote,
