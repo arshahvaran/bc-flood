@@ -421,7 +421,7 @@ function column(value, cls, sd, set, aoa) {
   return {
     score: finiteOrNull(value) === null ? EM_DASH : value.toFixed(2),
     cls: (idx >= 0 && idx < 5) ? classChip(idx, CONFIG.classNames[idx], '88px') : EM_DASH,
-    sd: finiteOrNull(sd) === null ? EM_DASH : sd.toFixed(2),
+    sd: finiteOrNull(sd) === null ? EM_DASH : (sd < 0.005 ? '< 0.01' : sd.toFixed(2)),
     set: SETS[Math.round(set)] || EM_DASH,
     aoa: aoa === 1 ? 'inside' : aoa === 0 ? 'outside' : EM_DASH
   };
