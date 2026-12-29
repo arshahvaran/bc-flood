@@ -413,7 +413,7 @@ function handleMapClick(coords) {
 }
 
 /** Prediction sets at the 90% target. Codes 3 (both outcomes) and 4 (neither) are "undecided" in the paper. */
-var SETS = {1: 'recorded flood', 2: 'no flood', 3: 'undecided', 4: 'undecided'};
+var SETS = {1: 'recorded flood', 2: 'no record', 3: 'undecided', 4: 'undecided'};
 
 /** The values of one map as text for the table. */
 function column(value, cls, sd, set, aoa) {
