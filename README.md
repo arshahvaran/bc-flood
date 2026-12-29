@@ -14,6 +14,8 @@
 
 **Live app:** https://ee-arshahvaran.projects.earthengine.app/view/bc-flood
 
+![The app with the two maps compared at one cell](assets/screenshot.png)
+
 ## Why two maps
 
 Floods are often recorded where people live and travel. A map trained on flood records can therefore reflect access (roads, buildings and people) as well as flooding. The app shows two maps from the same study.
