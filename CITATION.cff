@@ -1,0 +1,60 @@
+cff-version: 1.2.0
+title: BC Flood Susceptibility Explorer
+message: >-
+  If you use this software, please cite it as below. Please also cite the
+  manuscript listed under references once it is published.
+type: software
+abstract: >-
+  A Google Earth Engine application that compares two maps of susceptibility to
+  recorded floods in British Columbia, Canada, at 100 m. The main map uses nine
+  predictors, and the second map is made without access predictors and land
+  cover. Each map is shown as a score, as five classes of equal land area, and
+  with its model spread, prediction set and Area of Applicability. The
+  application reads both maps at a clicked cell, along a line and within a
+  polygon. It does not distribute the predictor rasters.
+authors:
+  - given-names: Ali Reza
+    family-names: Shahvaran
+    orcid: 'https://orcid.org/0000-0001-7846-054X'
+  - given-names: Roohollah
+    family-names: Noori
+  - given-names: Hamid
+    family-names: Moradkhani
+  - given-names: Kaveh
+    family-names: Madani
+  - given-names: Amir
+    family-names: AghaKouchak
+version: '1.0'
+date-released: '2026-12-29'
+repository-code: https://github.com/arshahvaran/bc-flood
+url: https://ee-arshahvaran.projects.earthengine.app/view/bc-flood
+license: CC-BY-NC-4.0
+keywords:
+  - flood susceptibility
+  - reporting bias
+  - British Columbia
+  - Google Earth Engine
+  - machine learning
+  - uncertainty
+  - area of applicability
+  - conformal prediction
+references:
+  - type: article
+    title: >-
+      Flood susceptibility from reported floods in British Columbia: A
+      machine-learning map and its dependence on roads and people
+    authors:
+      - given-names: Ali Reza
+        family-names: Shahvaran
+        orcid: 'https://orcid.org/0000-0001-7846-054X'
+      - given-names: Roohollah
+        family-names: Noori
+      - given-names: Hamid
+        family-names: Moradkhani
+      - given-names: Kaveh
+        family-names: Madani
+      - given-names: Amir
+        family-names: AghaKouchak
+    year: 2026
+    status: in-preparation
+    notes: Manuscript in preparation.
