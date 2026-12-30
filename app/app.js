@@ -16,6 +16,8 @@
  *
  * To publish a change: paste this file into the Code Editor script users/arshahvaran/flood_app:app,
  * save it, and choose Apps > bc-flood > Update app.
+ *
+ * Version 1.1 (2026-12-30)
  */
 
 /* ===== 1. CONFIG - every asset ID, palette, name map and limit lives here ===== */
@@ -83,7 +85,9 @@ var CONFIG = {
   polygon: {largeAreaKm2: 200000, smallScaleM: 100, largeScaleM: 300,
             maxPixels: 1e9, areaMaxErrorM: 100},
   defaultOpacity: 0.8,
-  panelWidth: '400px'
+  panelWidth: '400px',
+  contentWidth: '364px',
+  phoneWidth: 700         // px; below this the map goes above the panel
 };
 
 /**
@@ -283,12 +287,11 @@ Map.setOptions('Subdued', {Subdued: SUBDUED_STYLE});
 Map.setControlVisibility({all: false, zoomControl: true, scaleControl: true});
 Map.setLocked(false, CONFIG.minZoom, CONFIG.maxZoom);
 Map.style().set('cursor', 'crosshair');
-// Centre hard-coded on purpose. Map.centerObject(boundary, 6) has to evaluate the
-// boundary's centroid server-side first, measured at 18.6 s for this asset, and the
-// map cannot position itself until that returns. These are the coordinates that call
-// produced, so the framing is identical and the wait is gone. Zoom 6 fits the province
-// with a small margin at a normal viewport width.
-Map.setCenter(-124.3685, 54.5610, 6);
+// Centre hard-coded on purpose: Map.centerObject(boundary) evaluates the boundary on the server first,
+// which took 18.6 s, and the map cannot position itself until that returns. Zoom 5 shows the whole
+// province in a window of 800 by 600 px or more. Zoom 6 cuts off the south on most screens.
+var OPENING_VIEW = {lon: -124.3685, lat: 54.5610, zoom: 5, phoneZoom: 4};
+Map.setCenter(OPENING_VIEW.lon, OPENING_VIEW.lat, OPENING_VIEW.zoom);
 
 /** The two maps, and what can be shown of each. One product of one map is on the screen at a time. */
 var SCORE_VIS = {min: 0, max: 1, palette: CONFIG.continuousPalette};
@@ -370,18 +373,21 @@ function classChip(idx, text, width) {
 }
 
 /** One row of the table that puts the two maps side by side: name, main map, second map. */
-var COLS = ['148px', '104px', '104px'];
+var COLS = ['148px', '104px'];
+var PHONE_COLS = ['124px', '96px'];
+var stacked = false;       /* true on a phone, where the map is above the panel (section 9) */
 function tableRow(name, main, second, bold) {
+  var cols = stacked ? PHONE_COLS : COLS;
   function cell(content) {
     if (typeof content !== 'string') {
-      return ui.Panel({widgets: [content], style: {width: COLS[1], margin: '0', padding: '0'}});
+      return ui.Panel({widgets: [content], style: {width: cols[1], margin: '0', padding: '0'}});
     }
-    return ui.Label(content, {width: COLS[1], margin: '3px 0', fontSize: '15px', textAlign: 'center',
+    return ui.Label(content, {width: cols[1], margin: '3px 0', fontSize: '15px', textAlign: 'center',
                               fontWeight: bold ? 'bold' : 'normal', color: '#222222'});
   }
   return ui.Panel({
     layout: ui.Panel.Layout.flow('horizontal'),
-    widgets: [ui.Label(name, {width: COLS[0], margin: '3px 0', fontSize: '15px', color: '#555555'}),
+    widgets: [ui.Label(name, {width: cols[0], margin: '3px 0', fontSize: '15px', color: '#555555'}),
               cell(main), cell(second)]
   });
 }
@@ -389,13 +395,14 @@ function tableRow(name, main, second, bold) {
 /* ===== 5. INSPECT TOOL - debounced click readout from ONE reduceRegion ===== */
 
 var activeTool = 'inspect';
-var inspectRequestId = 0;  // ignores stale asynchronous responses
+/* One number for the requests of all tools. A new request or another tool raises it, and an answer that
+ * arrives with an older number is ignored, so it cannot replace what the panel shows now. */
+var requestCount = 0;
 
 /** Handles a map click while the inspect tool is active. */
-function handleMapClick(coords) {
-  if (activeTool !== 'inspect') return;
-  inspectRequestId += 1;
-  var requestId = inspectRequestId;
+function handleMapClick(coords, startedAt) {
+  if (startedAt !== requestCount) return;      /* another tool was chosen in the meantime */
+  var requestId = ++requestCount;
   setResults([ui.Label('Reading values...', STYLES.hint)]);
   showMarker(coords);
   var point = ee.Geometry.Point([coords.lon, coords.lat]);
@@ -403,7 +410,7 @@ function handleMapClick(coords) {
       .reduceRegion({reducer: ee.Reducer.first(), geometry: point,
                      crs: 'EPSG:3005', crsTransform: CONFIG.nativeTransform})
       .evaluate(function (values, error) {
-        if (requestId !== inspectRequestId || activeTool !== 'inspect') return;
+        if (requestId !== requestCount) return;
         if (error) {
           setResults([errorLabel('Could not read this cell: ' + error)]);
           return;
@@ -430,7 +437,7 @@ function column(value, cls, sd, set, aoa) {
 /** Builds the click readout card from evaluated cell values. */
 function renderReadout(coords, values) {
   if (!values || (finiteOrNull(values.susceptibility) === null && finiteOrNull(values['class']) === null)) {
-    setResults([ui.Label('No data here ' + EM_DASH + ' click on land inside British Columbia.', STYLES.hint)]);
+    setResults([ui.Label('No data here. Please click on land inside British Columbia.', STYLES.hint)]);
     return;
   }
   var a = column(values.susceptibility, values['class'], values.spread, values.conformal, values.aoa);
@@ -446,22 +453,28 @@ function renderReadout(coords, values) {
     ui.Label('Predictors of the main map', STYLES.subhead)
   ];
   PREDICTORS.forEach(function (p) {
-    var v = values[p.key];
-    card.push(row(p.label, (v === null || v === undefined) ? EM_DASH : p.format(v)));
+    var v = finiteOrNull(values[p.key]);
+    card.push(row(p.label, v === null ? EM_DASH : p.format(v)));
   });
   setResults(card);
 }
 
-Map.onClick(ui.util.debounce(handleMapClick, CONFIG.clickDebounceMs));
+var inspectLater = ui.util.debounce(handleMapClick, CONFIG.clickDebounceMs);
+Map.onClick(function (coords) {
+  if (activeTool === 'inspect') inspectLater(coords, requestCount);
+});
 
 /* ===== 6. TRANSECT TOOL - line -> capped, evenly spaced samples -> chart ===== */
 
 /**
  * Samples the scores of the two maps along a drawn line and charts them.
- * The line is densified with cutLines: spacing = max(100 m, length / 399),
- * which caps the node count at 400 points.
+ * The line is cut into pieces of max(100 m, length / 399), which caps the count at 400.
+ * A sample is the first point of a piece, and its distance is the summed length of the
+ * pieces before it, because cutLines does not cut at exactly the requested distances
+ * (up to 1.3 km off on a line of 860 km).
  */
 function runTransect(line) {
+  var requestId = ++requestCount;
   setResults([ui.Label('Sampling transect...', STYLES.hint)]);
   var length = ee.Number(line.length(1));
   var spacing = length.divide(CONFIG.transect.maxPoints - 1)
@@ -470,13 +483,11 @@ function runTransect(line) {
   var segments = ee.List(
       line.cutLines({distances: distances,
                      maxError: CONFIG.transect.maxErrorM}).geometries());
-  var samplePoints = ee.FeatureCollection(
-      segments.zip(distances).map(function (pair) {
-        pair = ee.List(pair);
-        return ee.Feature(
-            ee.Geometry(pair.get(0)).centroid(CONFIG.transect.maxErrorM),
-            {distance_km: ee.Number(pair.get(1)).divide(1000)});
-      }));
+  var samplePoints = ee.FeatureCollection(segments.map(function (segment) {
+    segment = ee.Geometry(segment);
+    return ee.Feature(ee.Geometry.Point(ee.List(segment.coordinates()).get(0)),
+                      {length_m: segment.length(1)});
+  }));
   var sampled = transectImage.reduceRegions({
     collection: samplePoints,
     reducer: ee.Reducer.first(),
@@ -484,21 +495,21 @@ function runTransect(line) {
     crsTransform: CONFIG.nativeTransform
   });
   sampled.evaluate(function (fc, error) {
+    if (requestId !== requestCount) return;
     if (error) {
       setResults([errorLabel('Transect sampling failed: ' + error)]);
       return;
     }
     var feats = (fc && fc.features) || [];
     var rows = [];
-    var withData = 0;
+    var withData = 0, km = 0;
     for (var i = 0; i < feats.length; i++) {
       var props = feats[i].properties || {};
-      var km = finiteOrNull(props.distance_km);
-      if (km === null) continue;               // no distance, nothing to plot against
       var value = finiteOrNull(props.susceptibility);
       var other = finiteOrNull(props.physical);
       if (value !== null || other !== null) withData++;
       rows.push([km, value, other]);
+      km += (finiteOrNull(props.length_m) || 0) / 1000;
     }
     if (rows.length < 2) {
       setResults([ui.Label('That line is shorter than one 100 m cell. Draw a longer one.',
@@ -507,9 +518,8 @@ function runTransect(line) {
     }
     if (withData === 0) {
       setResults([ui.Label(
-          'Nothing to chart: no mapped cell lies under that line. The surface covers ' +
-          'land inside British Columbia, so a line drawn over water, over a gap in the ' +
-          'data or outside the province has no values to read.', STYLES.hint)]);
+          'Nothing to chart, because none of the points read along that line lies on mapped land. ' +
+          'The maps cover land inside British Columbia. Please draw a line over land.', STYLES.hint)]);
       return;
     }
     var chart = ui.Chart({
@@ -525,6 +535,7 @@ function runTransect(line) {
         },
         focusTarget: 'category',
         interpolateNulls: false,
+        pointSize: withData < 30 ? 4 : 0,      /* a single value between gaps stays visible */
         legend: {position: 'top'},
         chartArea: {left: 48, right: 12}
       }
@@ -555,8 +566,10 @@ function runTransect(line) {
 
 /** Computes and renders polygon statistics for the drawn polygon. */
 function runPolygonStats(polygon) {
+  var requestId = ++requestCount;
   setResults([ui.Label('Computing polygon statistics...', STYLES.hint)]);
   polygon.area(CONFIG.polygon.areaMaxErrorM).evaluate(function (areaM2, areaError) {
+    if (requestId !== requestCount) return;
     if (areaError) {
       setResults([errorLabel('Area computation failed: ' + areaError)]);
       return;
@@ -573,14 +586,14 @@ function runPolygonStats(polygon) {
       });
     }
     var meanMedian = ee.Reducer.mean()
-        .combine({reducer2: ee.Reducer.median(), sharedInputs: true});
+        .combine({reducer2: ee.Reducer.median({maxBuckets: 2000, minBucketWidth: 0.001}), sharedInputs: true});
     /* one = a prediction set with one outcome (codes 1 and 2) */
     var one = conformal.lte(2).rename('one'), oneSecond = conformalSecond.lte(2).rename('one_second');
     var stats = reduce(ee.Image.cat([susceptibility, physical]), meanMedian)
         .combine(reduce(ee.Image.cat([aoaMask, aoaMaskSecond, one, oneSecond]), ee.Reducer.mean()))
         .combine(reduce(ee.Image.cat([suscClass, physicalClass]), ee.Reducer.frequencyHistogram()));
     stats.evaluate(function (result, error) {
-      if (activeTool !== 'polygon') return;
+      if (requestId !== requestCount) return;
       if (error) {
         setResults([errorLabel('Statistics failed: ' + error)]);
         return;
@@ -601,13 +614,22 @@ function classShares(hist) {
   return counts.map(function (c) { return total > 0 ? (100 * c / total).toFixed(1) + '%' : EM_DASH; });
 }
 
+/** The area of a polygon with at most three significant figures, e.g. 0.02, 4.9, 797 or 41,200 km2. */
+function areaText(km2) {
+  if (km2 < 0.01) return '< 0.01 km²';
+  if (km2 < 1) return km2.toFixed(2) + ' km²';
+  if (km2 < 10) return km2.toFixed(1) + ' km²';
+  var step = Math.pow(10, Math.max(0, Math.floor(Math.log(km2) / Math.LN10) - 2));
+  return String(Math.round(km2 / step) * step).replace(/\B(?=(\d{3})+$)/g, ',') + ' km²';
+}
+
 /** Builds the polygon statistics card from evaluated results. */
 function renderPolygonStats(result, areaKm2, scale) {
   function num(v) { return finiteOrNull(v) === null ? EM_DASH : v.toFixed(2); }
   function pct(v) { return finiteOrNull(v) === null ? EM_DASH : (100 * v).toFixed(1) + '%'; }
-  var card = [ui.Label('Polygon of ' + (areaKm2 < 10 ? areaKm2.toFixed(1) : Math.round(areaKm2)) + ' km²', STYLES.subhead)];
+  var card = [ui.Label('Polygon of ' + areaText(areaKm2), STYLES.subhead)];
   if (finiteOrNull(result.susceptibility_mean) === null) {
-    card.push(ui.Label('The polygon contains no data ' + EM_DASH + ' draw on land inside British Columbia.', STYLES.hint));
+    card.push(ui.Label('There are no data in this polygon. Please draw it on land inside British Columbia.', STYLES.hint));
     setResults(card);
     return;
   }
@@ -652,14 +674,18 @@ function startDrawing(shape, color) {
   drawingTools.draw();
 }
 
-drawingTools.onDraw(ui.util.debounce(function (geometry) {
+var drawnLater = ui.util.debounce(function (geometry, startedAt) {
+  if (startedAt !== requestCount) return;      /* another tool was chosen in the meantime */
   drawingTools.stop();
+  /* A shape that is moved later would no longer match its result, so it is locked. */
+  if (drawingTools.layers().length() > 0) drawingTools.layers().get(0).setLocked(true);
   if (activeTool === 'transect') {
     runTransect(geometry);
   } else if (activeTool === 'polygon') {
     runPolygonStats(geometry);
   }
-}, CONFIG.clickDebounceMs));
+}, CONFIG.clickDebounceMs);
+drawingTools.onDraw(function (geometry) { drawnLater(geometry, requestCount); });
 
 var TOOL_HINTS = {
   inspect: 'Click the map to compare the two maps, their uncertainty and the predictor ' +
@@ -677,12 +703,13 @@ var toolRadio = null;  // radio group, built in section 9
  */
 function setActiveTool(name) {
   activeTool = name;
+  requestCount++;
   if (toolRadio) toolRadio.select(name);
   drawingTools.stop();
   clearDrawings();
   setResults([ui.Label(TOOL_HINTS[name], STYLES.hint)]);
   if (name === 'transect') {
-    startDrawing('line', '1a73e8');
+    startDrawing('line', 'c8372d');
   } else if (name === 'polygon') {
     startDrawing('polygon', '6a1b9a');
   }
@@ -813,7 +840,7 @@ function renderLegend() {
     for (var i = 0; i < 5; i++) {
       chips.push(ui.Label(CONFIG.classNames[i], {
         backgroundColor: CONFIG.classPalette[i], color: CONFIG.classTextColors[i], fontSize: '14px',
-        width: '72px', textAlign: 'center', margin: '0', padding: '4px 0'
+        width: stacked ? '64px' : '72px', textAlign: 'center', margin: '0', padding: '4px 0'
       }));
     }
     legendPanel.add(ui.Panel({widgets: chips, layout: ui.Panel.Layout.flow('horizontal')}));
@@ -865,8 +892,9 @@ var ABOUT_PARAGRAPHS = [
       'It refers to a sample in which flood sites and places without a flood record have equal weight, so it ranks ' +
       'places. It is not the probability of a flood in a year.',
   'Floods are often recorded where people live and travel, so the score of the main map also reflects access. ' +
-      'Between places with similar access, a flood site scored above 68% of its matched places on average ' +
-      '(50% by chance), compared to 63% for the height above nearest drainage (HAND) alone.',
+      'Between places with similar access, a flood site scored above 68% of its matched places on average with the ' +
+      'main map, 62% with the second map and 63% with the height above nearest drainage (HAND) alone (50% by ' +
+      'chance). The lead of the main map over HAND is uncertain.',
   'The second map leaves out the access predictors and land cover. It is not corrected for flood reporting, and ' +
       'between places with similar access it showed no detectable advantage over HAND. We recommend reading both ' +
       'maps together with HAND, which is listed for each clicked cell.',
@@ -930,13 +958,32 @@ var contentPanel = ui.Panel({
     aboutBox,
     aboutPanel
   ],
-  style: {width: '364px', margin: '0', padding: '0'}
+  style: {width: CONFIG.contentWidth, margin: '0', padding: '0'}
 });
 var controlPanel = ui.Panel({
   widgets: [contentPanel],
   style: {width: CONFIG.panelWidth, padding: '8px'}
 });
 ui.root.insert(0, controlPanel);
+
+/*
+ * On a phone the panel would cover the whole screen and hide the map. The map then goes on top and the
+ * panel below it. Earth Engine calls this once at the start and after each change of the window.
+ */
+var firstLayout = true;
+ui.root.onResize(function (device) {
+  var narrow = device.width < CONFIG.phoneWidth, atStart = firstLayout;
+  firstLayout = false;
+  if (narrow === stacked) return;
+  stacked = narrow;
+  ui.root.remove(controlPanel);
+  ui.root.setLayout(ui.Panel.Layout.flow(narrow ? 'vertical' : 'horizontal'));
+  controlPanel.style().set({width: narrow ? '100%' : CONFIG.panelWidth, height: narrow ? '55%' : '100%'});
+  contentPanel.style().set('width', narrow ? '96%' : CONFIG.contentWidth);
+  ui.root.insert(narrow ? 1 : 0, controlPanel);
+  if (atStart) Map.setCenter(OPENING_VIEW.lon, OPENING_VIEW.lat, OPENING_VIEW.phoneZoom);
+  renderLegend();
+});
 
 /* ===== 10. INIT ===== */
 

@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://ee-arshahvaran.projects.earthengine.app/view/bc-flood"><img src="https://img.shields.io/badge/Live%20app-Earth%20Engine-1b2a7a" alt="Live app"></a>
-  <a href="https://github.com/arshahvaran/bc-flood/tags"><img src="https://img.shields.io/badge/version-1.0-informational" alt="Version"></a>
+  <a href="https://github.com/arshahvaran/bc-flood/tags"><img src="https://img.shields.io/badge/version-1.1-informational" alt="Version"></a>
   <a href="https://creativecommons.org/licenses/by-nc/4.0/"><img src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg" alt="CC BY-NC 4.0"></a>
 </p>
 
@@ -25,7 +25,7 @@ Floods are often recorded where people live and travel. A map trained on flood r
 | Main map | nine predictors, with land cover, human modification and the distances to roads and built-up land |
 | Second map | made without the access predictors and land cover |
 
-The difference between the two maps shows how much the score of a cell depends on the access predictors and land cover. The second map is not corrected for flood reporting.
+A comparison of the two maps shows how the scores change when the model is made without the access predictors and land cover. The second map is not corrected for flood reporting.
 
 ## What it shows
 
@@ -50,7 +50,7 @@ The app runs in a browser. It needs no installation, account or sign-in.
 ## Please read before use
 
 - The score ranks places. It is not the probability of a flood in a year.
-- Between places with similar access, a flood site scored above 68% of its matched places on average (50% by chance), compared to 63% for HAND alone. We recommend reading both maps together with HAND.
+- Between places with similar access, a flood site scored above 68% of its matched places on average with the main map, 62% with the second map and 63% with HAND alone (50% by chance). The lead of the main map over HAND is uncertain. We recommend reading both maps together with HAND.
 - Neither map replaces an engineering floodplain map. They give no flood depth, extent or return period.
 - The predictor rasters are not distributed. Their values are shown for a clicked cell only.
 
